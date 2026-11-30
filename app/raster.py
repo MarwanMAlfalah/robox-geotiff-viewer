@@ -14,6 +14,35 @@ from rio_tiler.errors import TileOutsideBounds
 
 TILE=256
 HEIGHT_SIZE=33
+ELEVATION_COLORS=((0., '#284b8c'), (.25, '#26a6a3'), (.5, '#a6d96a'),
+                  (.75, '#f7c65b'), (1., '#a64232'))
+
+def elevation_metres(values, scale, offset, factor):
+    """The same physical-value conversion for terrain, colors and legend limits."""
+    return (np.asarray(values, dtype='float64') * scale + offset) * factor
+
+def elevation_style(metadata, band, factor):
+    if not 1 <= band <= metadata['band_count'] or band == metadata.get('alpha'):
+        raise ValueError('Choose a valid elevation data band.')
+    info=metadata['bands'][band-1]
+    if info['sample_min'] is None:
+        raise ValueError('The selected band has no valid elevation samples. Choose another DEM or band.')
+    constant=info['sample_min']==info['sample_max']
+    raw=[info['sample_min']]*2 if constant else [info['p2'],info['p98']]
+    limits=elevation_metres(raw,info['scale'],info['offset'],factor)
+    if not np.all(np.isfinite(limits)):
+        raise ValueError('The elevation scale, offset and conversion must produce finite metre values.')
+    low,high=sorted(map(float,limits))
+    return dict(band=band,factor=factor,scale=info['scale'],offset=info['offset'],
+                minimum=low,maximum=high,unit='m',
+                range_label='Constant sampled elevation' if low==high else 'Sampled 2nd–98th percentiles; values outside the range are clamped',
+                colors=[dict(position=p,color=c) for p,c in ELEVATION_COLORS])
+
+def elevation_rgb(values, low, high):
+    normalized=np.nan_to_num(np.clip((values-low)/max(high-low,1e-12),0,1))
+    stops=np.array([p for p,_ in ELEVATION_COLORS])
+    colors=np.array([[int(c[i:i+2],16) for i in (1,3,5)] for _,c in ELEVATION_COLORS])
+    return np.stack([np.interp(normalized,stops,colors[:,i]) for i in range(3)],axis=-1).round().astype('uint8')
 
 def inspect(path: Path):
     start=time.perf_counter()
@@ -71,7 +100,7 @@ def _warp_read(ds, bounds, crs, width, height, indexes, method):
         return arr.data,valid
 
 @lru_cache(maxsize=256)
-def tile(path,z,x,y,indices,stretch,limits,palette):
+def tile(path,z,x,y,indices,stretch,limits,palette,elevation=None):
     with Reader(path) as source:
         try:
             image=source.tile(x,y,z,indexes=indices,tilesize=TILE,
@@ -82,13 +111,21 @@ def tile(path,z,x,y,indices,stretch,limits,palette):
         if image is None:
             rgba=np.zeros((TILE,TILE,4),dtype='uint8')
         else:
-            if palette:
+            if elevation is not None:
+                low,high,factor=elevation
+                i=indices[0]-1
+                values=elevation_metres(image.data[0],source.dataset.scales[i],source.dataset.offsets[i],factor)
+                rgb=elevation_rgb(values,low,high)
+                valid=(image.mask>0) & np.isfinite(values) & ~np.ma.getmaskarray(image.array)[0]
+                rgba=np.dstack((rgb,valid.astype('uint8')*255))
+            elif palette:
                 image=image.apply_colormap(source.dataset.colormap(indices[0]))
             elif stretch!='native' or any(source.dataset.dtypes[i-1]!='uint8' for i in indices):
                 image=image.post_process(in_range=limits)
-            rgb=image.data_as_image()
-            if rgb.shape[-1]==1: rgb=np.repeat(rgb,3,axis=2)
-            rgba=np.dstack((rgb.astype('uint8'),image.mask.astype('uint8')))
+            if elevation is None:
+                rgb=image.data_as_image()
+                if rgb.shape[-1]==1: rgb=np.repeat(rgb,3,axis=2)
+                rgba=np.dstack((rgb.astype('uint8'),image.mask.astype('uint8')))
         out=io.BytesIO()
         Image.fromarray(rgba,'RGBA').save(out,format='PNG',compress_level=3)
         return out.getvalue()
@@ -103,6 +140,6 @@ def terrain(path,z,x,y,band,factor):
     bounds=(w-step_x/2,s-step_y/2,e+step_x/2,n+step_y/2)
     with rasterio.open(path) as ds:
         a,valid=_warp_read(ds,bounds,'EPSG:4326',HEIGHT_SIZE,HEIGHT_SIZE,[band],Resampling.bilinear)
-        a=(a[0]*ds.scales[band-1]+ds.offsets[band-1])*factor
+        a=elevation_metres(a[0],ds.scales[band-1],ds.offsets[band-1],factor)
         a=np.where(valid & np.isfinite(a),a,0).astype('<f4')
         return a.tobytes()

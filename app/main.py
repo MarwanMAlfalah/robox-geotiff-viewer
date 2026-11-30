@@ -105,7 +105,7 @@ def timed(fn,args,media):
     return Response(data,media_type=media,headers={'Server-Timing':f'render;dur={elapsed:.3f}','X-Render-Ms':f'{elapsed:.3f}','Cache-Control':'private, max-age=3600'})
 
 @app.get('/api/datasets/{id}/tiles/{z}/{x}/{y}.png')
-def imagery(id:str,z:int,x:int,y:int,bands:str='',stretch:str='percentile'):
+def imagery(id:str,z:int,x:int,y:int,bands:str='',stretch:str='percentile',style:str='image',factor:float=Query(1,gt=0,le=1000)):
     p,m=get(id)
     if not 0<=z<=24 or not 0<=x<2**z or not 0<=y<2**z: raise HTTPException(400,'Invalid XYZ coordinates')
     try: indices=tuple(map(int,bands.split(','))) if bands else tuple(m['default_bands'])
@@ -113,8 +113,22 @@ def imagery(id:str,z:int,x:int,y:int,bands:str='',stretch:str='percentile'):
     if len(indices)==4 and m.get('alpha') in indices:
         indices=tuple(i for i in indices if i!=m['alpha'])
     if len(indices) not in (1,3) or any(i<1 or i>m['band_count'] for i in indices) or stretch not in ('native','percentile'): raise HTTPException(400,'Choose one or three valid bands and a supported stretch.')
+    if style not in ('image','elevation'): raise HTTPException(400,'Choose image or elevation tile style.')
+    elevation=None
+    if style=='elevation':
+        if len(indices)!=1: raise HTTPException(400,'Elevation colors require one elevation band.')
+        settings=get_elevation_style(m,indices[0],factor)
+        elevation=(settings['minimum'],settings['maximum'],factor)
     limits=tuple((m['bands'][i-1]['p2'],m['bands'][i-1]['p98']) for i in indices)
-    return timed(raster.tile,(str(p),z,x,y,indices,stretch,limits,m['palette'] and indices==(1,)),'image/png')
+    return timed(raster.tile,(str(p),z,x,y,indices,stretch,limits,m['palette'] and indices==(1,),elevation),'image/png')
+
+def get_elevation_style(metadata,band,factor):
+    try: return raster.elevation_style(metadata,band,factor)
+    except ValueError as error: raise HTTPException(422,str(error))
+
+@app.get('/api/datasets/{id}/elevation-style')
+def elevation_style(id:str,band:int=1,factor:float=Query(1,gt=0,le=1000)):
+    return get_elevation_style(get(id)[1],band,factor)
 
 @app.get('/api/datasets/{id}/terrain/{z}/{x}/{y}.bin')
 def terrain(id:str,z:int,x:int,y:int,band:int=1,factor:float=Query(1,gt=0,le=1000)):
