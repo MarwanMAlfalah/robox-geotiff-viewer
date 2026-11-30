@@ -10,10 +10,8 @@ if [[ "${1:-}" == "--setup" ]]; then
   exit 0
 fi
 if [[ "${1:-}" == "--official" ]]; then
-  # Reuse the sample when this Codespace has already imported it.
-  if ! .venv/bin/python -c 'from app.main import datasets; raise SystemExit(not any(row["name"] == "111.tif" for row in datasets()))'; then
-    .venv/bin/python scripts/yandex_data.py import "/elevation/111.tif"
-  fi
+  # The shared importer reuses the organizer dataset on subsequent runs.
+  .venv/bin/python scripts/yandex_data.py import "/elevation/111.tif"
 elif [[ -n "${1:-}" ]]; then
   printf 'Usage: bash scripts/codespace-demo.sh [--setup|--official]\n' >&2
   exit 2

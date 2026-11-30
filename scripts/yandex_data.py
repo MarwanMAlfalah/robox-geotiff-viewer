@@ -4,7 +4,6 @@ import argparse
 import json
 import re
 import sys
-from contextlib import ExitStack
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -72,34 +71,34 @@ def probe(path, size):
 class SizedStream:
     """Reject an incomplete source before it reaches the dataset registry."""
 
-    def __init__(self, source, expected):
+    def __init__(self, source, expected, progress=lambda downloaded: None):
         self.source = source
         self.remaining = expected
+        self.expected = expected
+        self.progress = progress
 
     def read(self, size):
         data = self.source.read(size)
         self.remaining -= len(data)
         if self.remaining < 0 or (not data and self.remaining):
             raise ValueError("Response size differs from the Yandex file catalog.")
+        self.progress(self.expected - self.remaining)
         return data
 
 
-def import_file(entry, sidecar):
+def import_file(path):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from app.main import MAX_BYTES, save_dataset
+    from app.organizers import import_selected
 
-    if entry["size"] > MAX_BYTES:
-        raise ValueError("File exceeds GEOSTREAM_MAX_BYTES.")
-    with ExitStack() as stack:
-        source = stack.enter_context(file_response(entry["path"]))
-        aux = stack.enter_context(file_response(sidecar["path"])) if sidecar else None
-        dataset = save_dataset(SizedStream(source, entry["size"]), entry["name"], aux)
-    print(f'Imported {dataset["name"]} as {dataset["id"]} ({dataset["classification"]})')
+    result = import_selected(path)
+    dataset = result['dataset']
+    action = 'Reused' if result['reused'] else 'Imported'
+    print(f'{action} {dataset["name"]} as {dataset["id"]} ({dataset["classification"]})')
 
 
 def raster_entry(path):
-    if not path.startswith("/") or not TIF.search(path):
-        raise ValueError("Use an exact TIFF path from the official catalog.")
+    from app.organizers import validate_path
+    validate_path(path)
     entry = api(path=path)
     if entry["type"] != "file" or entry["path"] != path:
         raise ValueError("Use an exact TIFF path from the official catalog.")
@@ -113,7 +112,7 @@ def find_sidecar(path):
         if error.code == 404:
             return None
         raise
-    return entry if entry["type"] == "file" else None
+    return entry if entry["type"] == "file" and entry["path"] == path + ".aux.xml" else None
 
 
 def main():
@@ -138,9 +137,8 @@ def main():
 
         if args.action == "probe":
             return 0 if probe(args.path, raster_entry(args.path)["size"]) else 2
-        selected = [raster_entry(path) for path in dict.fromkeys(args.paths)]
-        for entry in selected:
-            import_file(entry, find_sidecar(entry["path"]))
+        for path in dict.fromkeys(args.paths):
+            import_file(path)
         return 0
     except HTTPError as error:
         print(f"Yandex returned HTTP {error.code}. Retry the command for a fresh link.", file=sys.stderr)
@@ -152,4 +150,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     sys.exit(main())

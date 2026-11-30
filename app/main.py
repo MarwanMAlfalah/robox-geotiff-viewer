@@ -3,7 +3,8 @@ from pathlib import Path
 from fastapi import FastAPI, UploadFile, File, HTTPException, Query
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
-from . import raster
+from pydantic import BaseModel, Field
+from . import raster, organizers
 
 ROOT=Path(__file__).resolve().parent.parent
 DATA=Path(os.getenv('GEOSTREAM_DATA',str(ROOT/'data'))).resolve(); DATA.mkdir(parents=True,exist_ok=True)
@@ -16,7 +17,27 @@ def get(id):
     try: return p/'source.tif',json.loads((p/'metadata.json').read_text(encoding='utf8'))
     except FileNotFoundError: raise HTTPException(404,'Dataset not found')
 
-def save_dataset(source, name, sidecar=None):
+def write_metadata(folder, meta):
+    temporary=folder/'metadata.json.tmp'
+    temporary.write_text(json.dumps(meta,allow_nan=False),encoding='utf8')
+    temporary.replace(folder/'metadata.json')
+
+
+def write_sidecar(folder, sidecar):
+    temporary=folder/'source.tif.aux.xml.tmp'
+    try:
+        total=0
+        with temporary.open('wb') as f:
+            while chunk:=sidecar.read(64*1024):
+                total+=len(chunk)
+                if total>4*1024*1024: raise ValueError('Auxiliary XML exceeds 4 MiB.')
+                f.write(chunk)
+        temporary.replace(folder/'source.tif.aux.xml')
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def save_dataset(source, name, sidecar=None, *, before_inspect=lambda: None, organizer=None):
     id=uuid.uuid4().hex; folder=DATA/id; folder.mkdir(); p=folder/'source.tif'
     try:
         total=0
@@ -25,17 +46,42 @@ def save_dataset(source, name, sidecar=None):
                 total+=len(chunk)
                 if total>MAX_BYTES: raise ValueError('File exceeds configured size limit.')
                 f.write(chunk)
-        if sidecar:
-            blob=sidecar.read(4*1024*1024+1)
-            if len(blob)>4*1024*1024: raise ValueError('Auxiliary XML exceeds 4 MiB.')
-            (folder/'source.tif.aux.xml').write_bytes(blob)
+        if sidecar: write_sidecar(folder, sidecar)
+        before_inspect()
         meta=raster.inspect(p); meta.update(id=id,name=Path(name).name)
-        (folder/'metadata.json').write_text(json.dumps(meta,allow_nan=False),encoding='utf8'); return meta
+        if organizer:
+            meta.update(organizer=organizer,suggested_kind=organizer['suggested_kind'])
+        write_metadata(folder,meta)
+        return meta
     except Exception:
         shutil.rmtree(folder,ignore_errors=True); raise
 
 @app.get('/api/health')
 def health(): return {'status':'ok'}
+
+class OrganizerSelection(BaseModel):
+    selection: str = Field(min_length=1, max_length=2048)
+
+
+@app.get('/api/organizer/catalog')
+def organizer_catalog():
+    try: return {'entries':organizers.catalog()}
+    except Exception as error: raise HTTPException(502,organizers.error_message(error))
+
+
+@app.post('/api/organizer/imports',status_code=202)
+def organizer_import(body:OrganizerSelection):
+    try: return organizers.start_import(body.selection)
+    except ValueError as error: raise HTTPException(400,str(error))
+    except Exception as error: raise HTTPException(502,organizers.error_message(error))
+
+
+@app.get('/api/organizer/imports/{id}')
+def organizer_status(id:str):
+    job=organizers.import_status(id)
+    if not job: raise HTTPException(404,'Import job not found. Reload the library and retry after a server restart.')
+    return job
+
 
 @app.get('/api/datasets')
 def datasets():

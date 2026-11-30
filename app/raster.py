@@ -42,11 +42,14 @@ def inspect(path: Path):
         if colors[0]=='palette':
             try: palette=ds.colormap(1)
             except ValueError: pass
-        default=rgb or (data[:3] if len(data)>=3 else [data[0]])
+        # Undeclared multispectral bands are not necessarily visible RGB.
+        # Show a neutral single-band preview until the user chooses a composite.
+        default=rgb or [data[0]]
+        display_reason='Declared red, green and blue color roles' if rgb else f'Grayscale band {data[0]}; no RGB color roles declared. Choose three bands for a false-color composite.'
         classification='multiband' if len(data)>3 or (len(data)==3 and rgb is None) else 'RGB' if rgb else 'grayscale' if len(data)==1 else 'two-band'
         if palette: classification='palette'
         complexity='advanced' if ds.count>4 or any(x not in ('uint8','int8') for x in ds.dtypes) else 'standard' if ds.count>1 else 'basic'
-        return dict(width=ds.width,height=ds.height,band_count=ds.count,bands=bands,crs=str(ds.crs),bounds=list(bounds),alpha=alpha,default_bands=default,classification=classification,complexity=complexity,suggested_kind=suggested,compression=ds.compression.value if ds.compression else 'none',overviews=ds.overviews(1),tiled=bool(ds.profile.get("tiled")),palette=bool(palette),file_bytes=path.stat().st_size,inspect_ms=round((time.perf_counter()-start)*1000,2))
+        return dict(width=ds.width,height=ds.height,band_count=ds.count,bands=bands,crs=str(ds.crs),bounds=list(bounds),alpha=alpha,default_bands=default,display_reason=display_reason,classification=classification,complexity=complexity,suggested_kind=suggested,compression=ds.compression.value if ds.compression else 'none',overviews=ds.overviews(1),tiled=bool(ds.profile.get("tiled")),palette=bool(palette),file_bytes=path.stat().st_size,inspect_ms=round((time.perf_counter()-start)*1000,2))
 
 def mercator_bounds(z,x,y):
     step=2*WORLD/(2**z)
