@@ -100,3 +100,9 @@ demo. For a separate synthetic development library:
 .venv/bin/python scripts/import_data.py demo-data
 bash scripts/codespace-demo.sh
 ```
+
+## Verified elevation-color demo
+
+See [Codespaces verification](elevation-verification.md) for the official file
+checksums, tilted DEM screenshot, matching legend range, terrain/overlay HTTP
+results, and the coarse Sequoia tile regression check.
