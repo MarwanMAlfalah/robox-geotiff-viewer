@@ -141,7 +141,8 @@ def import_selected(selection, report=lambda **fields: None):
             if meta.get('organizer', {}).get('id') == catalog_id(path):
                 if 'display_reason' not in meta:
                     meta.update(raster.inspect(DATA / meta['id'] / 'source.tif'))
-                    meta['suggested_kind'] = meta['organizer']['suggested_kind']
+                    if meta['rendering_policy']['sample_has_data']:
+                        meta['suggested_kind']=meta['organizer']['suggested_kind']
                     write_metadata(DATA / meta['id'], meta)
                 return dict(dataset=meta, reused=True)
         report(phase='Resolving catalog entry')
@@ -172,7 +173,9 @@ def import_selected(selection, report=lambda **fields: None):
                 with yandex.file_response(sidecar['path']) as aux:
                     write_sidecar(DATA / meta['id'], yandex.SizedStream(aux, sidecar['size']))
             meta.update(raster.inspect(DATA / meta['id'] / 'source.tif'))
-            meta.update(organizer=public, suggested_kind=public['suggested_kind'])
+            meta.update(organizer=public)
+            if meta['rendering_policy']['sample_has_data']:
+                meta['suggested_kind']=public['suggested_kind']
             write_metadata(DATA / meta['id'], meta)
         return dict(dataset=meta, reused=reused)
 

@@ -50,7 +50,9 @@ def save_dataset(source, name, sidecar=None, *, before_inspect=lambda: None, org
         before_inspect()
         meta=raster.inspect(p); meta.update(id=id,name=Path(name).name)
         if organizer:
-            meta.update(organizer=organizer,suggested_kind=organizer['suggested_kind'])
+            meta.update(organizer=organizer)
+            if meta['rendering_policy']['sample_has_data']:
+                meta['suggested_kind']=organizer['suggested_kind']
         write_metadata(folder,meta)
         return meta
     except Exception:
@@ -105,7 +107,7 @@ def timed(fn,args,media):
     return Response(data,media_type=media,headers={'Server-Timing':f'render;dur={elapsed:.3f}','X-Render-Ms':f'{elapsed:.3f}','Cache-Control':'private, max-age=3600'})
 
 @app.get('/api/datasets/{id}/tiles/{z}/{x}/{y}.png')
-def imagery(id:str,z:int,x:int,y:int,bands:str='',stretch:str='percentile'):
+def imagery(id:str,z:int,x:int,y:int,bands:str='',stretch:str='percentile',engine:str='rio-tiler'):
     p,m=get(id)
     if not 0<=z<=24 or not 0<=x<2**z or not 0<=y<2**z: raise HTTPException(400,'Invalid XYZ coordinates')
     try: indices=tuple(map(int,bands.split(','))) if bands else tuple(m['default_bands'])
@@ -113,8 +115,9 @@ def imagery(id:str,z:int,x:int,y:int,bands:str='',stretch:str='percentile'):
     if len(indices)==4 and m.get('alpha') in indices:
         indices=tuple(i for i in indices if i!=m['alpha'])
     if len(indices) not in (1,3) or any(i<1 or i>m['band_count'] for i in indices) or stretch not in ('native','percentile'): raise HTTPException(400,'Choose one or three valid bands and a supported stretch.')
+    if engine not in ('rasterio','rio-tiler'): raise HTTPException(400,'Choose rasterio or rio-tiler imagery engine.')
     limits=tuple((m['bands'][i-1]['p2'],m['bands'][i-1]['p98']) for i in indices)
-    return timed(raster.tile,(str(p),z,x,y,indices,stretch,limits,m['palette'] and indices==(1,)),'image/png')
+    return timed(raster.tile,(str(p),z,x,y,indices,stretch,limits,m['palette'] and indices==(1,),engine),'image/png')
 
 @app.get('/api/datasets/{id}/terrain/{z}/{x}/{y}.bin')
 def terrain(id:str,z:int,x:int,y:int,band:int=1,factor:float=Query(1,gt=0,le=1000)):
