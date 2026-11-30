@@ -1,5 +1,7 @@
 # Отображение GeoTIFF в CesiumJS
 
+Решение **RoboX Team**: GeoStream 3D. См. [запуск приложения](GEOSTREAM.md) и [работу с данными Яндекс Диска](docs/yandex-data.md).
+
 ![Трёхмерная визуализация геопространственных данных](images/geo-overview.png)
 
 ## Коротко о кейсе
