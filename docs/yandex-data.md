@@ -4,6 +4,12 @@ The GitHub repository holds the app and scripts. Yandex Disk holds the official
 source rasters. Each team member can develop with generated data. For integration
 and the demo, run the importer once on the machine serving GeoStream 3D.
 
+The browser now exposes this workflow in **Organizer datasets**. See the
+[private Codespaces demo sequence](codespaces.md) for the two official demo
+files, interpretation defaults, status/retry behavior and endpoint checks.
+The CLI and FastAPI panel use the same importer and catalog provenance, so
+repeating an import reuses the existing dataset.
+
 ## Inspect or import specific files
 
 From the repository root:

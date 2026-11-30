@@ -52,7 +52,7 @@ flowchart TD
     I --> J
 ```
 
-- `app/raster.py` — format-independent GeoTIFF inspection, bounded output windows, GDAL reprojection, band mapping, imagery/terrain generation and bounded in-process LRU caches.
+- `app/raster.py` — GeoTIFF inspection, rio-tiler imagery tiles, Rasterio/GDAL terrain sampling, band mapping and bounded in-process LRU caches. See [rio-tiler integration](docs/rio-tiler-integration.md).
 - `app/main.py` — FastAPI, chunked file persistence, metadata registry, validation, tile endpoints and statistics.
 - `web/` — CesiumJS globe, dataset inspector, band selection, multiple imagery layers, one active DEM, upload progress and metrics.
 - `scripts/` — generation, import, COG conversion and reproducible measurement. See the [Yandex Disk workflow](docs/yandex-data.md) for importing selected official inputs without fetching the full collection.
@@ -82,7 +82,7 @@ The benchmark measures in-process tile generation vs cache hit on the same tile 
 
 ### Limitations / next steps
 
-- Tested backend on synthetic data only. Organizer TIFFs and full Cesium browser rendering have not been verified in the build environment (CDN inaccessible). Validate before submission.
+- The organizer panel milestone was browser-tested on two official inputs; see [organizer verification](docs/organizer-verification.md). The rio-tiler change has automated tests but has not yet been rechecked in a browser against the full official collection.
 - Local prototype: up to 64 bands and 8 GiB per TIFF by default (configurable `GEOSTREAM_MAX_BYTES`); disk and GDAL capabilities still limit supported formats. No remote URL import, no job queue, no authentication, no raster editing, no arbitrary non-TIFF data formats.
 - Unsupported/missing georeferencing, unsupported compressions or corrupted files fail with an error. PAM sidecar may provide additional metadata, but not all proprietary metadata is understood. No world-file/GCP-only georeferencing or vertical datum transformation. DEM must be confirmed; heights outside coverage/NoData are zero, which may create boundary artifacts. One active terrain, multiple imagery layers. EPSG:3857 imagery excludes polar-only coverage.
 - No WebODM or Cesium ion code is bundled. Design references: [WebODM tile API](https://docs.webodm.org/api/task/), [Cesium ion imagery](https://cesium.com/learn/3d-tiling/ion-tile-imagery/), [Cesium ion terrain](https://cesium.com/learn/3d-tiling/ion-tile-terrain/), [CesiumJS imagery API](https://cesium.com/learn/cesiumjs/ref-doc/UrlTemplateImageryProvider.html), [heightmap terrain API](https://cesium.com/learn/cesiumjs/ref-doc/CustomHeightmapTerrainProvider.html). Cesium ion is a commercial platform, not an open-source dependency. Respect upstream licenses if incorporating external code.

@@ -9,10 +9,11 @@ from rasterio.warp import transform_bounds
 from rasterio.transform import from_bounds
 from rasterio.vrt import WarpedVRT
 from PIL import Image
+from rio_tiler.io import Reader
+from rio_tiler.errors import TileOutsideBounds
 
 TILE=256
 HEIGHT_SIZE=33
-WORLD=20037508.342789244
 
 def inspect(path: Path):
     start=time.perf_counter()
@@ -30,7 +31,11 @@ def inspect(path: Path):
         rgb=[colors.index(c)+1 for c in ('red','green','blue')] if all(c in colors for c in ('red','green','blue')) else None
         tags=ds.tags(); descriptions=[d or '' for d in ds.descriptions]
         semantic=' '.join(descriptions+[str(tags.get(k,'')) for k in ('DESCRIPTION','TIFFTAG_IMAGEDESCRIPTION','AREA_OR_POINT')]).lower()
-        suggested='elevation' if len(data)==1 and any(s in semantic for s in ('elevation','height above','digital elevation','digital surface','terrain','dtm','dsm')) else 'image'
+        units=[(ds.units[i-1] or '').lower() for i in data]
+        thermal=any(s in semantic for s in ('thermal','temperature','radiance')) or any(u in ('kelvin','celsius','fahrenheit') for u in units)
+        height_semantics=any(s in semantic for s in ('elevation','height above','digital elevation','digital surface','terrain','dtm','dsm'))
+        height_unit=len(data)==1 and units[0] in ('metre','meter','metres','meters','m','foot','feet','ft')
+        suggested='elevation' if len(data)==1 and (height_semantics or height_unit) and not thermal else 'image'
         bands=[]
         for i in range(1,ds.count+1):
             a=ds.read(i,out_shape=(min(256,ds.height),min(256,ds.width)),masked=True,resampling=Resampling.nearest).astype('float64').compressed()
@@ -42,15 +47,15 @@ def inspect(path: Path):
         if colors[0]=='palette':
             try: palette=ds.colormap(1)
             except ValueError: pass
-        default=rgb or (data[:3] if len(data)>=3 else [data[0]])
+        # Undeclared multispectral bands are not necessarily visible RGB.
+        # Show a neutral single-band preview until the user chooses a composite.
+        default=rgb or [data[0]]
+        display_reason='Declared red, green and blue color roles' if rgb else f'Grayscale band {data[0]}; no RGB color roles declared. Choose three bands for a false-color composite.'
         classification='multiband' if len(data)>3 or (len(data)==3 and rgb is None) else 'RGB' if rgb else 'grayscale' if len(data)==1 else 'two-band'
         if palette: classification='palette'
+        elif len(data)==1 and thermal: classification='thermal'
         complexity='advanced' if ds.count>4 or any(x not in ('uint8','int8') for x in ds.dtypes) else 'standard' if ds.count>1 else 'basic'
-        return dict(width=ds.width,height=ds.height,band_count=ds.count,bands=bands,crs=str(ds.crs),bounds=list(bounds),alpha=alpha,default_bands=default,classification=classification,complexity=complexity,suggested_kind=suggested,compression=ds.compression.value if ds.compression else 'none',overviews=ds.overviews(1),tiled=bool(ds.profile.get("tiled")),palette=bool(palette),file_bytes=path.stat().st_size,inspect_ms=round((time.perf_counter()-start)*1000,2))
-
-def mercator_bounds(z,x,y):
-    step=2*WORLD/(2**z)
-    return (-WORLD+x*step,WORLD-(y+1)*step,-WORLD+(x+1)*step,WORLD-y*step)
+        return dict(width=ds.width,height=ds.height,band_count=ds.count,bands=bands,crs=str(ds.crs),bounds=list(bounds),alpha=alpha,default_bands=default,display_reason=display_reason,classification=classification,complexity=complexity,suggested_kind=suggested,compression=ds.compression.value if ds.compression else 'none',overviews=ds.overviews(1),tiled=bool(ds.profile.get("tiled")),palette=bool(palette),file_bytes=path.stat().st_size,inspect_ms=round((time.perf_counter()-start)*1000,2))
 
 def _warp_read(ds, bounds, crs, width, height, indexes, method):
     # GDAL performs reprojection, resampling and windowed reads. Add alpha for coverage outside the source.
@@ -65,25 +70,28 @@ def _warp_read(ds, bounds, crs, width, height, indexes, method):
             valid &= vrt.read(existing)>0
         return arr.data,valid
 
-def _stretch(a,lo,hi):
-    return np.nan_to_num(np.clip((a-lo)/max(hi-lo,1e-12),0,1),nan=0,posinf=1,neginf=0)
-
 @lru_cache(maxsize=256)
 def tile(path,z,x,y,indices,stretch,limits,palette):
-    bounds=mercator_bounds(z,x,y)
-    with rasterio.open(path) as ds:
-        a,valid=_warp_read(ds,bounds,'EPSG:3857',TILE,TILE,list(indices),Resampling.nearest if palette else Resampling.bilinear)
-        if palette:
-            cmap=ds.colormap(indices[0]); rgb=np.zeros((TILE,TILE,3),dtype='uint8')
-            for value,color in cmap.items(): rgb[a[0]==value]=color[:3]
+    with Reader(path) as source:
+        try:
+            image=source.tile(x,y,z,indexes=indices,tilesize=TILE,
+                              resampling_method='nearest' if palette else 'bilinear',
+                              reproject_method='nearest' if palette else 'bilinear')
+        except TileOutsideBounds:
+            image=None
+        if image is None:
+            rgba=np.zeros((TILE,TILE,4),dtype='uint8')
         else:
-            layers=[]
-            for k,i in enumerate(indices):
-                lo,hi=(0,255) if stretch=='native' and ds.dtypes[i-1]=='uint8' else limits[k]
-                layers.append((_stretch(a[k],lo,hi)*255).astype('uint8'))
-            if len(layers)==1: layers*=3
-            rgb=np.stack(layers,axis=-1)
-        rgba=np.dstack((rgb,valid.astype('uint8')*255)); out=io.BytesIO(); Image.fromarray(rgba,'RGBA').save(out,format='PNG',compress_level=3); return out.getvalue()
+            if palette:
+                image=image.apply_colormap(source.dataset.colormap(indices[0]))
+            elif stretch!='native' or any(source.dataset.dtypes[i-1]!='uint8' for i in indices):
+                image=image.post_process(in_range=limits)
+            rgb=image.data_as_image()
+            if rgb.shape[-1]==1: rgb=np.repeat(rgb,3,axis=2)
+            rgba=np.dstack((rgb.astype('uint8'),image.mask.astype('uint8')))
+        out=io.BytesIO()
+        Image.fromarray(rgba,'RGBA').save(out,format='PNG',compress_level=3)
+        return out.getvalue()
 
 @lru_cache(maxsize=128)
 def terrain(path,z,x,y,band,factor):
