@@ -110,6 +110,8 @@ def imagery(id:str,z:int,x:int,y:int,bands:str='',stretch:str='percentile'):
     if not 0<=z<=24 or not 0<=x<2**z or not 0<=y<2**z: raise HTTPException(400,'Invalid XYZ coordinates')
     try: indices=tuple(map(int,bands.split(','))) if bands else tuple(m['default_bands'])
     except ValueError: raise HTTPException(400,'Invalid bands')
+    if len(indices)==4 and m.get('alpha') in indices:
+        indices=tuple(i for i in indices if i!=m['alpha'])
     if len(indices) not in (1,3) or any(i<1 or i>m['band_count'] for i in indices) or stretch not in ('native','percentile'): raise HTTPException(400,'Choose one or three valid bands and a supported stretch.')
     limits=tuple((m['bands'][i-1]['p2'],m['bands'][i-1]['p98']) for i in indices)
     return timed(raster.tile,(str(p),z,x,y,indices,stretch,limits,m['palette'] and indices==(1,)),'image/png')
