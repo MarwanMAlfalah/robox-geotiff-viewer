@@ -2,6 +2,8 @@
 
 Independent GeoTIFF visualization prototype for **Polytech × Geoscan**. A single Python service and a lightweight CesiumJS frontend. No Cesium ion token, external processing server, database or framework build required. The official input files are not included.
 
+For browser-based development and a temporary demo, see [GitHub Codespaces](docs/codespaces.md).
+
 ## Quick start (Python 3.10–3.12 recommended)
 
 ```bash
