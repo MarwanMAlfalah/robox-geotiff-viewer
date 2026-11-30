@@ -9,3 +9,5 @@ __pycache__/
 demo-data/
 node_modules/
 web/vendor/
+competition-data/
+.tmp/
