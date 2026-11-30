@@ -1,0 +1,1 @@
+{"name":"geostream-3d","private":true,"version":"0.1.0","scripts":{"vendor":"node scripts/vendor.cjs"},"dependencies":{"cesium":"1.124.0"}}

@@ -1,0 +1,13 @@
+data/
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.tif
+*.tiff
+*.aux.xml
+demo-data/
+node_modules/
+web/vendor/
+competition-data/
+.tmp/

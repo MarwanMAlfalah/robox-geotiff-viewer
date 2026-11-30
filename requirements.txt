@@ -1,0 +1,7 @@
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+python-multipart>=0.0.18,<1
+rasterio>=1.4,<2
+rio-tiler>=7.9,<8
+numpy>=1.26,<3
+Pillow>=10,<13

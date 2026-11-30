@@ -1,0 +1,16 @@
+{
+  "file": "synthetic_multispectral.tif",
+  "synthetic": true,
+  "source_bytes": 12484550,
+  "inspect_ms": 14.23,
+  "tile_xyz": [
+    14,
+    9570,
+    4762
+  ],
+  "tile_bytes": 20639,
+  "repeats": 10,
+  "uncached_median_ms": 25.9817,
+  "in_process_cache_median_ms": 0.0026,
+  "note": "In-process benchmark, excludes network and browser; OS file cache may be warm."
+}

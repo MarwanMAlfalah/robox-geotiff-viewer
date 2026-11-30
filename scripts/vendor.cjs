@@ -1,0 +1,1 @@
+const fs=require('node:fs');const path=require('node:path');const base=path.resolve(__dirname,'..');const src=path.join(base,'node_modules','cesium','Build','Cesium');const dst=path.join(base,'web','vendor','cesium');fs.mkdirSync(dst,{recursive:true});fs.cpSync(src,dst,{recursive:true});console.log('Local CesiumJS copied. Restart the app and reload.');
