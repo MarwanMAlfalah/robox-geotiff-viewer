@@ -102,7 +102,7 @@ function updateElevationColors(){
   $('legendBand').textContent=`Applied band ${band} · metres`;
   $('legendRange').textContent=style.range_label;
   $('legendRamp').style.background=`linear-gradient(to right,${style.colors.map(c=>`${c.color} ${c.position*100}%`).join(',')})`;
-  const metre=value=>`${value.toLocaleString(undefined,{maximumFractionDigits:2})} m`;
+  const metre=value=>`${value.toLocaleString(undefined,{maximumSignificantDigits:6})} m`;
   $('legendLow').textContent=metre(style.minimum);$('legendHigh').textContent=metre(style.maximum);
   $('elevationLegend').hidden=false;
 }
@@ -111,7 +111,8 @@ function viewRelief(){
   const {dataset:d,style}=terrainState;
   const [w,s,e,n]=d.bounds,height=(style.minimum+style.maximum)/2;
   const center=Cesium.Cartesian3.fromDegrees((w+e)/2,(s+n)/2,height);
-  const radius=Math.max(50,Cesium.Cartesian3.distance(Cesium.Cartesian3.fromDegrees(w,s,height),Cesium.Cartesian3.fromDegrees(e,n,height))/2);
+  const horizontalRadius=Cesium.Cartesian3.distance(Cesium.Cartesian3.fromDegrees(w,s,height),Cesium.Cartesian3.fromDegrees(e,n,height))/2;
+  const radius=Math.max(50,Math.hypot(horizontalRadius,(style.maximum-style.minimum)/2));
   viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(center,radius),{
     offset:new Cesium.HeadingPitchRange(Cesium.Math.toRadians(25),Cesium.Math.toRadians(-35),radius*2.8),duration:1.2
   });
