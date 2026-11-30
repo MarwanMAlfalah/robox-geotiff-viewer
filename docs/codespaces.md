@@ -23,7 +23,14 @@ and reload the page; otherwise the existing pinned Cesium CDN is used.
    a fresh download URL and streams only that TIFF (plus its `.aux.xml`, if any)
    into the Codespace. No TIFF download is sent to your browser.
 3. The library automatically selects `111.tif` with **Elevation (DEM)**, band 1,
-   conversion factor 1. Click **Apply to globe**. It is Float32 elevation in
+   conversion factor 1. Confirm **111.tif** beside **Apply to globe**, leave
+   **Elevation colors** checked, and apply. The DEM opens at an oblique angle;
+   **View relief** restores that view after navigating. The color overlay is
+   draped on the actual terrain. Its legend shows the applied band and metre
+   range, explicitly labelled **Sampled 2nd–98th percentiles**. Both tiles and
+   legend use `(raw × scale + offset) × conversion factor`; values outside the
+   range are clamped and NoData is transparent. Uncheck **Elevation colors** to
+   hide only the overlay/legend while keeping the terrain. It is Float32 elevation in
    metres, with NoData `-32767`, near 84.93°E, 56.52°N. Tilt the camera with
    Ctrl + left-drag / middle-drag to inspect relief. In browser DevTools
    **Network**, filter `/terrain/`: `.bin` responses should be HTTP 200
@@ -35,7 +42,9 @@ and reload the page; otherwise the existing pinned Cesium CDN is used.
    declared RGB roles. The default is a neutral grayscale preview; choose
    three band numbers manually for an explicitly chosen false-color composite.
    Click **Apply to globe**. Filter Network by `/tiles/` and confirm HTTP 200
-   PNG responses. Sequoia is near 111.99°W, 33.07°N. Its extent does not overlap
+   PNG responses. DEM overlay requests use this same endpoint with
+   `style=elevation&bands=1&factor=1`; the legend settings come from
+   `/api/datasets/<id>/elevation-style?band=1&factor=1`. Sequoia is near 111.99°W, 33.07°N. Its extent does not overlap
    `111.tif`: the viewer clears disjoint layers and restores ellipsoid terrain
    for this imagery view. Applying `111.tif` again clears the disjoint imagery.
    Layers with overlapping bounds can remain together.
@@ -91,3 +100,9 @@ demo. For a separate synthetic development library:
 .venv/bin/python scripts/import_data.py demo-data
 bash scripts/codespace-demo.sh
 ```
+
+## Verified elevation-color demo
+
+See [Codespaces verification](elevation-verification.md) for the official file
+checksums, tilted DEM screenshot, matching legend range, terrain/overlay HTTP
+results, and the coarse Sequoia tile regression check.
