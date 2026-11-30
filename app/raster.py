@@ -103,7 +103,13 @@ def _warp_read(ds, bounds, crs, width, height, indexes, method):
 def tile(path,z,x,y,indices,stretch,limits,palette,elevation=None):
     with Reader(path) as source:
         try:
+            # Bound the VRT itself, not just its read buffer. A coarse tile
+            # over a tiny projected raster can otherwise create a virtual
+            # native-resolution window requiring terabytes of scratch space.
+            bounds=source.tms.xy_bounds(x,y,z)
             image=source.tile(x,y,z,indexes=indices,tilesize=TILE,
+                              vrt_options=dict(transform=from_bounds(*bounds,TILE,TILE),
+                                               width=TILE,height=TILE,warp_mem_limit=64),
                               resampling_method='nearest' if palette else 'bilinear',
                               reproject_method='nearest' if palette else 'bilinear')
         except TileOutsideBounds:

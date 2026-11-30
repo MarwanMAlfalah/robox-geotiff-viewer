@@ -86,3 +86,35 @@ def test_invalid_colors_and_constant_range(elevation):
     assert constant['range_label']=='Constant sampled elevation'
     meta['bands'][0]['sample_min']=None;main.write_metadata(main.DATA/meta['id'],meta)
     assert client.get(base+'/elevation-style?band=1').status_code==422
+
+
+def test_coarse_projected_tiles_bound_the_virtual_grid(tmp_path,monkeypatch):
+    """The Codespaces failure was a 70 TB virtual read, despite a 256px output."""
+    monkeypatch.setattr(main,'DATA',tmp_path/'data');main.DATA.mkdir()
+    path=tmp_path/'small-utm.tif'
+    with rasterio.open(path,'w',driver='GTiff',width=128,height=128,count=4,
+                       dtype='uint16',crs='EPSG:32612',nodata=0,
+                       transform=from_bounds(407600,3660000,407720,3660120,128,128)) as ds:
+        for band in range(1,5): ds.write(np.full((128,128),band*100,dtype='uint16'),band)
+    with path.open('rb') as stream: meta=main.save_dataset(stream,path.name)
+    original_tile=raster.Reader.tile
+    grids=[]
+    def checked_tile(self,*args,**kwargs):
+        grid=kwargs.get('vrt_options',{})
+        # Fail before an unsafe read, including when GDAL versions differ.
+        assert grid['width']==grid['height']==256
+        assert grid['warp_mem_limit']==64
+        grids.append(grid)
+        return original_tile(self,*args,**kwargs)
+    monkeypatch.setattr(raster.Reader,'tile',checked_tile)
+    w,s,e,n=meta['bounds'];lon=(w+e)/2;lat=(s+n)/2
+    raster.tile.cache_clear()
+    with TestClient(main.app) as client:
+        for zoom in (0,2,5,6,18):
+            x=int((lon+180)/360*2**zoom)
+            y=int((1-np.arcsinh(np.tan(np.radians(lat)))/np.pi)/2*2**zoom)
+            for query in ('bands=1&stretch=percentile','style=elevation&bands=2'):
+                image=rgba(client.get(f"/api/datasets/{meta['id']}/tiles/{zoom}/{x}/{y}.png?{query}"))
+                assert image.shape==(256,256,4)
+                if zoom==18: assert image[:,:,3].any()
+    assert len(grids)==10
