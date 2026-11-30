@@ -98,3 +98,38 @@ def test_organizer_group_does_not_force_empty_raster_to_elevation(tmp_path, monk
                                      organizer={"suggested_kind": "elevation", "group": "elevation"})
     assert metadata["suggested_kind"] == "image"
     assert metadata["rendering_policy"]["sample_has_data"] is False
+
+
+def test_alpha_zero_pixels_do_not_enter_percentile_sample(tmp_path):
+    path = tmp_path / "unknown.tif"
+    with rasterio.open(path, "w", driver="GTiff", width=64, height=64,
+                       count=4, dtype="uint16", crs="EPSG:4326",
+                       transform=from_bounds(0, 0, 10, 10, 64, 64)) as ds:
+        for band in (1, 2, 3):
+            values = np.full((64, 64), band * 1000, dtype="uint16")
+            values[:, 16:] = 65535
+            ds.write(values, band)
+        alpha = np.zeros((64, 64), dtype="uint16")
+        alpha[:, :16] = 65535
+        ds.write(alpha, 4)
+        ds.colorinterp = (ColorInterp.red, ColorInterp.green,
+                          ColorInterp.blue, ColorInterp.alpha)
+    metadata = raster.inspect(path)
+    assert [band["sample_max"] for band in metadata["bands"][:3]] == [1000, 2000, 3000]
+
+
+def test_existing_metadata_is_refreshed_for_new_inspection_policy(tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "DATA", tmp_path / "data")
+    main.DATA.mkdir()
+    path = raster_file(tmp_path / "unseen.tif")
+    with path.open("rb") as source:
+        metadata = main.save_dataset(source, path.name)
+    stored = main.DATA / metadata["id"] / "metadata.json"
+    old = metadata.copy()
+    old.pop("inspection_version")
+    old.pop("rendering_policy")
+    stored.write_text(__import__("json").dumps(old), encoding="utf8")
+    updated = main.get(metadata["id"])[1]
+    assert updated["inspection_version"] == raster.INSPECTION_VERSION
+    assert updated["rendering_policy"]["sample_has_data"]
+    assert updated["id"] == metadata["id"]

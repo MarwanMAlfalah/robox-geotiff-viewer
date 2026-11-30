@@ -14,7 +14,19 @@ app=FastAPI(title='GeoStream 3D',version='0.1.0')
 def get(id):
     if not re.fullmatch(r'[a-f0-9]{32}',id): raise HTTPException(404,'Dataset not found')
     p=DATA/id
-    try: return p/'source.tif',json.loads((p/'metadata.json').read_text(encoding='utf8'))
+    try:
+        source=p/'source.tif'
+        meta=json.loads((p/'metadata.json').read_text(encoding='utf8'))
+        if meta.get('inspection_version')!=raster.INSPECTION_VERSION:
+            refreshed=raster.inspect(source)
+            refreshed.update(id=id,name=meta['name'])
+            if 'organizer' in meta:
+                refreshed['organizer']=meta['organizer']
+                if refreshed['rendering_policy']['sample_has_data']:
+                    refreshed['suggested_kind']=meta['organizer']['suggested_kind']
+            write_metadata(p,refreshed)
+            meta=refreshed
+        return source,meta
     except FileNotFoundError: raise HTTPException(404,'Dataset not found')
 
 def write_metadata(folder, meta):
@@ -87,7 +99,7 @@ def organizer_status(id:str):
 
 @app.get('/api/datasets')
 def datasets():
-    return [json.loads(p.read_text(encoding='utf8')) for p in sorted(DATA.glob('*/metadata.json'))]
+    return [get(p.parent.name)[1] for p in sorted(DATA.glob('*/metadata.json'))]
 
 @app.post('/api/datasets',status_code=201)
 def upload(file:UploadFile=File(...),aux:UploadFile|None=File(None)):
@@ -107,7 +119,7 @@ def timed(fn,args,media):
     return Response(data,media_type=media,headers={'Server-Timing':f'render;dur={elapsed:.3f}','X-Render-Ms':f'{elapsed:.3f}','Cache-Control':'private, max-age=3600'})
 
 @app.get('/api/datasets/{id}/tiles/{z}/{x}/{y}.png')
-def imagery(id:str,z:int,x:int,y:int,bands:str='',stretch:str='percentile',engine:str='rio-tiler'):
+def imagery(id:str,z:int,x:int,y:int,bands:str='',stretch:str='percentile',engine:str='rasterio'):
     p,m=get(id)
     if not 0<=z<=24 or not 0<=x<2**z or not 0<=y<2**z: raise HTTPException(400,'Invalid XYZ coordinates')
     try: indices=tuple(map(int,bands.split(','))) if bands else tuple(m['default_bands'])

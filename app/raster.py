@@ -15,6 +15,7 @@ from rio_tiler.errors import TileOutsideBounds
 TILE=256
 HEIGHT_SIZE=33
 WORLD=20037508.342789244
+INSPECTION_VERSION=2
 
 
 def rendering_policy(*, rgb, palette, data_bands, thermal, height_semantics,
@@ -63,9 +64,17 @@ def inspect(path: Path):
         suggested='elevation' if len(data)==1 and (height_semantics or height_unit) and not thermal else 'image'
         bands=[]
         sample_has_data=False
+        sample_shape=(min(256,ds.height),min(256,ds.width))
+        samples=ds.read(out_shape=(ds.count,*sample_shape),masked=False,resampling=Resampling.nearest)
+        coverage=(samples[alpha-1]>0 if alpha else
+                  ds.dataset_mask(out_shape=sample_shape,resampling=Resampling.nearest)>0)
         for i in range(1,ds.count+1):
-            a=ds.read(i,out_shape=(min(256,ds.height),min(256,ds.width)),masked=True,resampling=Resampling.nearest).astype('float64').compressed()
-            a=a[np.isfinite(a)]
+            sample=samples[i-1]
+            valid=np.isfinite(sample)
+            if i!=alpha: valid &= coverage
+            nd=ds.nodatavals[i-1]
+            if nd is not None: valid &= sample!=nd
+            a=sample[valid].astype('float64')
             if i in data and a.size: sample_has_data=True
             p2,p98=map(float,np.percentile(a,[2,98])) if a.size else (0.,1.)
             if p2==p98: p98=p2+1
@@ -86,7 +95,7 @@ def inspect(path: Path):
                                 height_unit=height_unit,sample_has_data=sample_has_data)
         if not sample_has_data: suggested='image'
         complexity='advanced' if ds.count>4 or any(x not in ('uint8','int8') for x in ds.dtypes) else 'standard' if ds.count>1 else 'basic'
-        return dict(width=ds.width,height=ds.height,band_count=ds.count,bands=bands,crs=str(ds.crs),bounds=list(bounds),alpha=alpha,default_bands=default,display_reason=display_reason,classification=classification,complexity=complexity,suggested_kind=suggested,rendering_policy=policy,compression=ds.compression.value if ds.compression else 'none',overviews=ds.overviews(1),tiled=bool(ds.profile.get("tiled")),palette=bool(palette),file_bytes=path.stat().st_size,inspect_ms=round((time.perf_counter()-start)*1000,2))
+        return dict(inspection_version=INSPECTION_VERSION,width=ds.width,height=ds.height,band_count=ds.count,bands=bands,crs=str(ds.crs),bounds=list(bounds),alpha=alpha,default_bands=default,display_reason=display_reason,classification=classification,complexity=complexity,suggested_kind=suggested,rendering_policy=policy,compression=ds.compression.value if ds.compression else 'none',overviews=ds.overviews(1),tiled=bool(ds.profile.get("tiled")),palette=bool(palette),file_bytes=path.stat().st_size,inspect_ms=round((time.perf_counter()-start)*1000,2))
 
 def _warp_read(ds, bounds, crs, width, height, indexes, method):
     # GDAL performs reprojection, resampling and windowed reads. Add alpha for coverage outside the source.
@@ -102,7 +111,7 @@ def _warp_read(ds, bounds, crs, width, height, indexes, method):
         return arr.data,valid
 
 @lru_cache(maxsize=256)
-def tile(path,z,x,y,indices,stretch,limits,palette,engine='rio-tiler'):
+def tile(path,z,x,y,indices,stretch,limits,palette,engine='rasterio'):
     if engine=='rasterio':
         return _rasterio_tile(path,z,x,y,indices,stretch,limits,palette)
     if engine=='rio-tiler':

@@ -52,7 +52,7 @@ flowchart TD
     I --> J
 ```
 
-- `app/raster.py` — GeoTIFF inspection, rio-tiler imagery tiles, Rasterio/GDAL terrain sampling, band mapping and bounded in-process LRU caches. See [rio-tiler integration](docs/rio-tiler-integration.md).
+- `app/raster.py` — GeoTIFF inspection, selectable Rasterio or rio-tiler imagery tiles, Rasterio/GDAL terrain sampling, band mapping and bounded in-process LRU caches. Rasterio is the default until the alternative receives full visual validation. See [adaptive engine verification](docs/adaptive-engine-verification.md).
 - `app/main.py` — FastAPI, chunked file persistence, metadata registry, validation, tile endpoints and statistics.
 - `web/` — CesiumJS globe, dataset inspector, band selection, multiple imagery layers, one active DEM, upload progress and metrics.
 - `scripts/` — generation, import, COG conversion and reproducible measurement. See the [Yandex Disk workflow](docs/yandex-data.md) for importing selected official inputs without fetching the full collection.
