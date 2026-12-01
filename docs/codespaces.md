@@ -1,5 +1,9 @@
 # Private GitHub Codespaces demo
 
+For the Projects presets and same-patch Regular / Adaptive release, follow
+[the terrain showcase runbook](terrain-showcase.md). The original tiled
+heightmap demo below remains available as **Heightmap fallback**.
+
 Create a Codespace from the demo branch (or check it out in an existing
 Codespace). From the repository root:
 

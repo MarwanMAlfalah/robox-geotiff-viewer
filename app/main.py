@@ -1,15 +1,17 @@
-import json, os, re, shutil, time, uuid
+import hashlib, json, logging, os, re, shutil, time, uuid
+from functools import lru_cache
 from pathlib import Path
 from fastapi import FastAPI, UploadFile, File, HTTPException, Query
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from . import raster, organizers
+from . import raster, organizers, patches
 
 ROOT=Path(__file__).resolve().parent.parent
 DATA=Path(os.getenv('GEOSTREAM_DATA',str(ROOT/'data'))).resolve(); DATA.mkdir(parents=True,exist_ok=True)
 MAX_BYTES=int(os.getenv('GEOSTREAM_MAX_BYTES',str(8*1024**3)))
-app=FastAPI(title='GeoStream 3D',version='0.1.0')
+app=FastAPI(title='GeoStream 3D',version='0.2.0')
+logger=logging.getLogger('geostream')
 
 def get(id):
     if not re.fullmatch(r'[a-f0-9]{32}',id): raise HTTPException(404,'Dataset not found')
@@ -134,7 +136,76 @@ def elevation_style(id:str,band:int=1,factor:float=Query(1,gt=0,le=1000)):
 def terrain(id:str,z:int,x:int,y:int,band:int=1,factor:float=Query(1,gt=0,le=1000)):
     p,m=get(id)
     if not 0<=z<=30 or not 0<=x<2**(z+1) or not 0<=y<2**z or not 1<=band<=m['band_count']: raise HTTPException(400,'Invalid terrain tile or band')
-    return timed(raster.terrain,(str(p),z,x,y,band,factor),'application/octet-stream')
+    try:
+        return timed(raster.terrain,(str(p),z,x,y,band,factor),'application/octet-stream')
+    except Exception as error:
+        logger.exception('Terrain heightmap failed dataset=%s tile=%s/%s/%s band=%s factor=%s',id,z,x,y,band,factor)
+        raise HTTPException(500,dict(message='Terrain heightmap could not be read. Retry or choose the bounded mesh view; check the server log for this tile.',
+                                     dataset=id,tile=dict(z=z,x=x,y=y),reason=type(error).__name__)) from error
+
+
+@lru_cache(maxsize=64)
+def source_md5(path,size,mtime_ns):
+    digest=hashlib.md5()
+    with open(path,'rb') as stream:
+        for chunk in iter(lambda:stream.read(1024*1024),b''):digest.update(chunk)
+    return digest.hexdigest()
+
+@app.get('/api/projects')
+def projects():
+    """Prepared scenes resolve local datasets without querying/downloading Yandex."""
+    available=datasets()
+    def find(selection):
+        exact=next((d for d in available if d.get('organizer',{}).get('path')==selection and (DATA/d['id']/'source.tif').is_file()),None)
+        if exact: return exact
+        # Legacy runtime imports are eligible only after checking official bytes.
+        official={'/elevation/111.tif':(25829759,'f6f283fa5538947ebdf9d7c4cef794ff'),
+                  '/image/multu_chanels/Sequoia_Sample_GEOTIFF_01.tif':(41102598,'615e25c782dca53bdcc380e49273d537')}
+        size,digest=official[selection]
+        for dataset in available:
+            if dataset.get('organizer') or dataset.get('name')!=selection.rsplit('/',1)[-1] or dataset.get('file_bytes')!=size: continue
+            source=DATA/dataset['id']/'source.tif'
+            try:
+                stat=source.stat()
+                if stat.st_size==size and source_md5(str(source),stat.st_size,stat.st_mtime_ns)==digest:return dataset
+            except OSError:
+                continue
+        return None
+    definitions=[dict(id='terrain',title='Terrain Explorer',kind='terrain',selection='/elevation/111.tif',
+                      dataset_name='111.tif',description='Real elevation, source height picking, and a measured Regular / Adaptive mesh comparison.',
+                      fallback_reason='111.tif is the visually verified terrain fallback. Luchanovo remains available in Organizer datasets; it is not selected without a verified valid relief patch.'),
+                 dict(id='multispectral',title='Multispectral Explorer',kind='image',
+                      selection='/image/multu_chanels/Sequoia_Sample_GEOTIFF_01.tif',dataset_name='Sequoia_Sample_GEOTIFF_01.tif',
+                      description='Independent Sequoia imagery: grayscale band 1, or manually selected false color. Its footprint does not overlap 111.tif.')]
+    for project in definitions:
+        dataset=find(project['selection'])
+        project.update(dataset_id=dataset['id'] if dataset else None,
+                       attribution='Polytech × Geoscan organizer data',
+                       attribution_url='https://github.com/Poly-Geoscan-Hack/geotiff-web-template')
+    return dict(projects=definitions)
+
+@app.get('/api/datasets/{id}/terrain-patch')
+def terrain_patch(id:str,band:int=1,factor:float=Query(1,gt=0,le=1000),size:int=129):
+    p,m=get(id)
+    if size not in (33,65,129,257): raise HTTPException(400,'Choose patch grid size 33, 65, 129 or 257.')
+    style=get_elevation_style(m,band,factor)
+    try:
+        result=patches.read_patch(p,band,factor,size,metadata=m)
+        return dict(result,style=style,dataset_id=id,dataset_name=m['name'])
+    except ValueError as error: raise HTTPException(422,str(error)) from error
+    except Exception as error:
+        logger.exception('Terrain patch failed dataset=%s band=%s size=%s',id,band,size)
+        raise HTTPException(500,'Cannot read the bounded DEM patch. Check source storage and the server log; the heightmap viewer remains available.') from error
+
+@app.get('/api/datasets/{id}/elevation')
+def source_elevation(id:str,longitude:float=Query(...,ge=-180,le=180),latitude:float=Query(...,ge=-90,le=90),band:int=1,factor:float=Query(1,gt=0,le=1000)):
+    p,m=get(id)
+    get_elevation_style(m,band,factor)
+    try: return patches.sample_elevation(p,longitude,latitude,band,factor)
+    except ValueError as error: raise HTTPException(422,str(error)) from error
+    except Exception as error:
+        logger.exception('Source elevation query failed dataset=%s band=%s',id,band)
+        raise HTTPException(500,'Cannot sample this source elevation. Check the dataset and retry.') from error
 
 @app.get('/api/metrics')
 def metrics():
