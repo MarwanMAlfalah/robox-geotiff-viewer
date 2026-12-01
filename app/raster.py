@@ -136,8 +136,7 @@ def tile(path,z,x,y,indices,stretch,limits,palette,elevation=None):
         Image.fromarray(rgba,'RGBA').save(out,format='PNG',compress_level=3)
         return out.getvalue()
 
-@lru_cache(maxsize=128)
-def terrain(path,z,x,y,band,factor):
+def terrain_grid(path,z,x,y,band,factor):
     # GeographicTilingScheme: 2 tiles wide and 1 high at level zero.
     nx,ny=2**(z+1),2**z
     w,s,e,n=-180+x*360/nx,90-(y+1)*180/ny,-180+(x+1)*360/nx,90-y*180/ny
@@ -147,5 +146,13 @@ def terrain(path,z,x,y,band,factor):
     with rasterio.open(path) as ds:
         a,valid=_warp_read(ds,bounds,'EPSG:4326',HEIGHT_SIZE,HEIGHT_SIZE,[band],Resampling.bilinear)
         a=elevation_metres(a[0],ds.scales[band-1],ds.offsets[band-1],factor)
-        a=np.where(valid & np.isfinite(a),a,0).astype('<f4')
-        return a.tobytes()
+        valid=valid & np.isfinite(a)
+        return np.where(valid,a,0).astype('<f4'),valid
+
+
+@lru_cache(maxsize=128)
+def terrain(path,z,x,y,band,factor):
+    # Legacy Cesium heightmaps have no mask channel. Keep this explicit fallback
+    # while the bounded comparison uses validity separately and omits holes.
+    heights,valid=terrain_grid(path,z,x,y,band,factor)
+    return heights.tobytes()
