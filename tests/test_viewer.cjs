@@ -83,6 +83,8 @@ test('heightmap failures include HTTP reason and coordinates; old scene failures
   f.run("sceneEpoch++;notice('New scene ready')");
   await assert.rejects(f.run("terrainHeightmap('/api/datasets/dem',fixture.meta,1,1,sceneEpoch-1,385833,48755,18)"));
   assert.equal(f.element('notice').textContent,'New scene ready');
+  f.context.fetch=async()=>{throw Error('fixture disconnected')};
+  await assert.rejects(f.run("terrainHeightmap('/api/datasets/dem',fixture.meta,1,1,sceneEpoch,385833,48755,18)"),/fixture disconnected/);
   f.context.fetch=async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(4)});
   await assert.rejects(f.run("terrainHeightmap('/api/datasets/dem',fixture.meta,1,1,sceneEpoch,385833,48755,18)"),/expected 4356/);
 });
@@ -113,4 +115,10 @@ test('missing project exposes prepare action and stale project completion cannot
   f.context.project={id:'terrain',title:'Terrain Explorer',kind:'terrain',dataset_name:'111.tif',dataset_id:null,selection:'/elevation/111.tif'};
   await f.run('openProject(project)');assert.equal(f.element('prepareProject').hidden,false);
   assert.match(f.element('projectStatus').textContent,/not prepared/);
+  let release;
+  f.context.fetch=async()=>new Promise(resolve=>{release=()=>resolve({ok:true,json:async()=>[]})});
+  const pending=f.run('openProject(project)');
+  f.run("projectGeneration++;renderGeneration++;projectNotice('Newer project ready')");
+  release();await pending;
+  assert.equal(f.element('projectStatus').textContent,'Newer project ready');
 });

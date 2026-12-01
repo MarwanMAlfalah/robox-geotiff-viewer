@@ -1,0 +1,143 @@
+{
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "linux",
+    "arch": "x64",
+    "cpu": "Intel(R) Xeon(R) 6975P-C"
+  },
+  "patch": {
+    "sha256": "a43214b60a5772369cea1ae89134682c02d8e23ae1d9f82252fe0cd46a3582b0",
+    "size": 129,
+    "source_window": [
+      0,
+      0,
+      2834,
+      2293
+    ],
+    "bounds": [
+      84.92687946783295,
+      56.52082236443255,
+      84.93480658020754,
+      56.52436755436356
+    ],
+    "source": {
+      "crs": "EPSG:4326",
+      "width": 2834,
+      "height": 2293,
+      "pixel_size": [
+        2.81899892026292e-06,
+        1.5581712722842038e-06
+      ],
+      "pixel_size_unit": "degrees",
+      "unit": "metre",
+      "vertical_datum": null,
+      "vertical_datum_note": "Unknown; no vertical CRS declared in the source.",
+      "nodata": "-32767.0",
+      "scale": 1,
+      "offset": 0,
+      "overviews": [],
+      "tiled": true,
+      "block_shape": [
+        256,
+        256
+      ],
+      "area_or_point": "Area",
+      "transform": [
+        2.81899892026292e-06,
+        0,
+        84.92684850255023,
+        0,
+        -1.5581712722842038e-06,
+        56.524381402761726
+      ]
+    },
+    "payload_bytes": 902788,
+    "server_read_ms": 152.698
+  },
+  "conditions": "First build in this Node process plus median of five subsequent builds. Filesystem/GDAL cache state uncontrolled; no GPU, browser frame or network transfer timing measured.",
+  "first": {
+    "regular": {
+      "method": "regular",
+      "tolerance_m": null,
+      "regular_step": 4,
+      "triangle_count": 2936,
+      "vertex_count": 1721,
+      "valid_cells": 14027,
+      "total_cells": 16384,
+      "covered_cells": 14027,
+      "valid_coverage": 0.85614013671875,
+      "cell_coverage": 1,
+      "reference_valid_samples": 14284,
+      "evaluated_samples": 14280,
+      "excluded_nodata": 2357,
+      "excluded_uncovered": 4,
+      "mae_m": 1.0893708131560425,
+      "p95_m": 8.093966484069824,
+      "max_error_m": 35.77027225494385,
+      "generation_ms": 30.783138999999665,
+      "error_measurement_ms": 13.381421000000046,
+      "mesh_bytes": 42116,
+      "render_buffer_bytes": 83420
+    },
+    "adaptive": {
+      "method": "adaptive",
+      "tolerance_m": 1,
+      "regular_step": null,
+      "triangle_count": 5684,
+      "vertex_count": 3095,
+      "valid_cells": 14027,
+      "total_cells": 16384,
+      "covered_cells": 14027,
+      "valid_coverage": 0.85614013671875,
+      "cell_coverage": 1,
+      "reference_valid_samples": 14284,
+      "evaluated_samples": 14280,
+      "excluded_nodata": 2357,
+      "excluded_uncovered": 4,
+      "mae_m": 0.10910672764150368,
+      "p95_m": 0.48790931701660156,
+      "max_error_m": 1.4064712524414062,
+      "generation_ms": 57.98084000000017,
+      "error_measurement_ms": 14.167089000000033,
+      "mesh_bytes": 80588,
+      "render_buffer_bytes": 154868
+    }
+  },
+  "warm_median_generation_ms": {
+    "regular": 2.384971000000405,
+    "adaptive": 3.252183000000059
+  },
+  "comparison": {
+    "triangle_reduction": -0.9359673024523161,
+    "matched_budget": {
+      "method": "adaptive",
+      "tolerance_m": 11.35036787390709,
+      "regular_step": null,
+      "triangle_count": 2936,
+      "vertex_count": 1721,
+      "valid_cells": 14027,
+      "total_cells": 16384,
+      "covered_cells": 14027,
+      "valid_coverage": 0.85614013671875,
+      "cell_coverage": 1,
+      "reference_valid_samples": 14284,
+      "evaluated_samples": 14280,
+      "excluded_nodata": 2357,
+      "excluded_uncovered": 4,
+      "mae_m": 0.5870776024185309,
+      "p95_m": 3.3780975341796875,
+      "max_error_m": 14.752764701843262,
+      "generation_ms": 3.8207769999999073,
+      "error_measurement_ms": 3.9324939999996786,
+      "mesh_bytes": 42116,
+      "render_buffer_bytes": 83420
+    },
+    "matched_budget_difference": 0,
+    "similar_budget": true,
+    "matched_p95_difference_m": -4.715868949890137,
+    "reference_grid": "129 \u00d7 129",
+    "coverage_rule": "Cells with four valid corners; identical coverage in both modes",
+    "error_method": "Barycentric interpolation at every covered valid reference-grid sample; absolute error in metres",
+    "payload_note": "Both meshes share one patch HTTP payload. Mesh bytes describe local XY/index arrays, not network transfer."
+  }
+}

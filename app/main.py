@@ -156,7 +156,7 @@ def projects():
     """Prepared scenes resolve local datasets without querying/downloading Yandex."""
     available=datasets()
     def find(selection):
-        exact=next((d for d in available if d.get('organizer',{}).get('path')==selection),None)
+        exact=next((d for d in available if d.get('organizer',{}).get('path')==selection and (DATA/d['id']/'source.tif').is_file()),None)
         if exact: return exact
         # Legacy runtime imports are eligible only after checking official bytes.
         official={'/elevation/111.tif':(25829759,'f6f283fa5538947ebdf9d7c4cef794ff'),

@@ -24,9 +24,11 @@ Regular uses uniform RTIN spacing 4 in the valid interior (a 33-node spacing ove
 
 ## Measurements
 
+See [the official 111.tif results](showcase-benchmark.md) for the fresh-import API checks, equal-budget accuracy comparison and exact environment.
+
 Error is measured by barycentric interpolation of each generated triangle at covered, valid reference-grid sample positions. Reports include MAE, nearest-rank p95, max absolute error, evaluated sample count, NoData exclusions and uncovered valid-sample exclusions. The reference is the resampled source grid, not withheld original-resolution ground truth. A supplementary bounded tolerance search compares adaptive accuracy against Regular only if triangle budgets differ by at most 15%.
 
-`mesh_bytes` measures local XY/index arrays. `render_buffer_bytes` additionally estimates geocentric position/color/index arrays. Neither is an HTTP transfer. The browser reports the actual shared patch response body byte length, separately from server read time and local mesh generation time. Browser first mesh frame timing uses a post-render callback once the submitted primitive is ready, from either apply or method switch. Method switches preserve the camera; cache state is labelled uncontrolled. No cold-cache or first-visible benchmark should be claimed without a fresh browser run and recorded conditions.
+`mesh_bytes` measures local XY/index arrays. `render_buffer_bytes` additionally estimates geocentric position/color/index arrays. Neither is an HTTP transfer. The browser reports the actual shared patch response body byte length, separately from server read time and local mesh generation time. Browser first mesh frame timing uses a post-render callback once the submitted primitive is ready, its bounds intersect the camera frustum and its camera flight finishes, from either apply or method switch. Method switches preserve the camera; cache state is labelled uncontrolled. No cold-cache or first-visible benchmark should be claimed without a fresh browser run and recorded conditions.
 
 To benchmark the exact patch used by the UI, save its response **outside Git** and run:
 
@@ -53,6 +55,8 @@ New browser/Codespaces visual verification and a fresh tilted screenshot are pen
 
 ## Checks
 
+The implementation passed **46 Python tests** and **14 JavaScript tests** in CI (including bootstrap fallback checks); the draft PR links the final commit checks. Local Python verification was impeded by filesystem read timeouts; the official-data workflow above ran successfully on the hosted runner.
+
 ```bash
 .venv/bin/python -m pytest -q
 node --test tests/*.cjs
@@ -68,3 +72,5 @@ CI runs the complete Python suite and all JavaScript tests. See the draft PR for
 - [Organizer challenge](https://github.com/Poly-Geoscan-Hack/geotiff-web-template)
 - [MARTINI](https://github.com/mapbox/martini), ISC; vendored license and release hash in [third-party notices](../THIRD_PARTY_NOTICES.md).
 - [CTOD](https://github.com/sogelink-research/ctod), MIT; consulted for encoding/edge consistency, no CTOD implementation code copied.
+
+The optional official-data workflow reruns when its verification scripts change on this feature branch, and supports manual dispatch. It imports only the two selected official files into ignored runner runtime storage, validates checksums/API responses, then uploads metrics only as a CI artifact. Provider failures remain explicit failed live checks; fixture CI is separate.
