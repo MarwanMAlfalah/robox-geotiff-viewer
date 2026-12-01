@@ -143,7 +143,7 @@ function updateElevationColors(){
     rectangle:Cesium.Rectangle.fromDegrees(w,Math.max(-85.0511,s),e,Math.min(85.0511,n)),
     maximumLevel:24,credit:'GeoStream 3D · elevation colors'
   });
-  const epoch=sceneEpoch;provider.errorEvent.addEventListener(error=>sceneNotice(epoch,`Elevation color tiles failed for ${d.name}: ${error?.message||'request error'}. Check server logs and reapply the DEM.`));
+  const epoch=sceneEpoch;provider.errorEvent.addEventListener(error=>{if(terrainState?.layer?.imageryProvider===provider||terrainState?.layer?.provider===provider)sceneNotice(epoch,`Elevation color tiles failed for ${d.name}: ${error?.message||'request error'}. Check server logs and reapply the DEM.`)});
   terrainState.layer=viewer.imageryLayers.addImageryProvider(provider);
   showElevationLegend();
 }
@@ -281,6 +281,7 @@ async function apply(options={}){
         const raw=await response.arrayBuffer();payloadBytes=raw.byteLength;patch=JSON.parse(new TextDecoder().decode(raw));
         if(generation!==renderGeneration)return;
         comparison=window.GeoTerrainMesh.compare(patch,{regularStep:4,tolerance});
+        if(!comparison[mode].triangles.length)throw Error('This patch has no valid terrain cells. The previous scene remains active; choose another DEM or Heightmap fallback.');
       }
       removeDisjoint(d);clearTerrain();const epoch=sceneEpoch;
       terrainId=d.id;terrainState={dataset:d,band,factor,style,layer:null,patch,mode,payloadBytes};
@@ -326,6 +327,8 @@ $('remove').onclick=async()=>{if(!selected||!confirm('Delete the local dataset?'
 $('upload').onsubmit=e=>{e.preventDefault();notice('Uploading and analyzing…');const form=new FormData();form.append('file',$('file').files[0]);if($('aux').files[0])form.append('aux',$('aux').files[0]);const button=e.target.querySelector('button');button.disabled=true;$('progress').hidden=false;const xhr=new XMLHttpRequest();xhr.open('POST','/api/datasets');xhr.upload.onprogress=p=>{if(p.lengthComputable){$('progress').max=p.total;$('progress').value=p.loaded}if(p.loaded===p.total){$('progress').removeAttribute('value');notice('Inspecting metadata and band samples…')}};xhr.onload=()=>{try{const data=JSON.parse(xhr.responseText);if(xhr.status!==201)throw Error(data.detail||'Import failed');library.push(data);select(data);notice('Dataset imported. Verify interpretation and apply to globe.');e.target.reset()}catch(err){notice(err.message)}finally{button.disabled=false;$('progress').hidden=true}};xhr.onerror=()=>{notice('Upload failed');button.disabled=false;$('progress').hidden=true};xhr.send(form)};
 async function init(){try{if(!window.Cesium)throw Error('CesiumJS could not load; check internet access.');window.CESIUM_BASE_URL=root;viewer=new Cesium.Viewer('globe',{baseLayer:false,baseLayerPicker:false,geocoder:false,animation:false,timeline:false,sceneModePicker:true,navigationHelpButton:false,homeButton:true,fullscreenButton:false,terrainProvider:new Cesium.EllipsoidTerrainProvider()});viewer.scene.globe.baseColor=Cesium.Color.fromCssColorString('#26394b');try{const p=await Cesium.TileMapServiceImageryProvider.fromUrl(root+'Assets/Textures/NaturalEarthII');viewer.imageryLayers.addImageryProvider(p,0)}catch(e){console.warn('Optional basemap unavailable',e)}viewer.camera.setView({destination:Cesium.Cartesian3.fromDegrees(30,45,16000000)});$('status').textContent='READY · LOCAL ENGINE';viewer.camera.changed.addEventListener(()=>{const c=viewer.camera.positionCartographic;$('coords').textContent=`${Cesium.Math.toDegrees(c.latitude).toFixed(3)}°, ${Cesium.Math.toDegrees(c.longitude).toFixed(3)}° · ${(c.height/1000).toFixed(2)} km`});library=await api('/api/datasets');refreshLibrary();if(library.length)select(library[0]);await loadProjects();
 viewer.scene.globe.enableLighting=false;
+viewer.scene.light=new Cesium.DirectionalLight({direction:Cesium.Cartesian3.clone(viewer.camera.directionWC),intensity:1.3});
+viewer.scene.preRender.addEventListener(()=>{Cesium.Cartesian3.clone(viewer.camera.directionWC,viewer.scene.light.direction)});
 const pickHandler=new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);pickHandler.setInputAction(movement=>inspectElevation(movement.position),Cesium.ScreenSpaceEventType.LEFT_CLICK);}catch(e){$('status').textContent='INITIALIZATION ERROR';notice(e.message)}}
 let frames=0,last=performance.now(),fps=0;function tick(t){frames++;if(t-last>1000){fps=Math.round(frames*1000/(t-last));frames=0;last=t}requestAnimationFrame(tick)}requestAnimationFrame(tick);
 async function metrics(){try{const m=await api('/api/metrics');const reqs=performance.getEntriesByType('resource').filter(e=>e.name.includes('/tiles/')||e.name.includes('/terrain/'));const recent=reqs.slice(-30);const average=recent.length?`${(recent.reduce((s,e)=>s+e.duration,0)/recent.length).toFixed(1)} ms`:'—';pair($('metrics'),[['Frame-loop rate',`${fps} /s`],['Recent tile latency',average],['Imagery cache hits',m.imagery.hits],['Imagery cache misses',m.imagery.misses],['Terrain cache hits',m.terrain.hits],['Terrain cache misses',m.terrain.misses]])}catch{}}setInterval(metrics,2000);init();
